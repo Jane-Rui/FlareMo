@@ -71,6 +71,14 @@ describe("FlareMo calendar API", () => {
       }),
     );
 
+    const now = new Date();
+    const dayA = shiftUtcDay(now, 0);
+    const dayB = shiftUtcDay(now, 1);
+    const window: DateWindow = {
+      from: shiftUtcDay(now, -1),
+      to: shiftUtcDay(now, 2),
+    };
+
     const project = await json<{ project: { id: string } }>(
       await fetchApp("http://flaremo.test/api/app/projects", {
         method: "POST",
@@ -85,7 +93,7 @@ describe("FlareMo calendar API", () => {
         body: JSON.stringify({
           project_id: project.project.id,
           title: "9 月 12 日要开周会",
-          due_at: "2026-09-12",
+          due_at: dayA,
         }),
       }),
     );
@@ -96,7 +104,7 @@ describe("FlareMo calendar API", () => {
         body: JSON.stringify({
           project_id: project.project.id,
           title: "9 月 13 日交周报",
-          due_at: "2026-09-13",
+          due_at: dayB,
         }),
       }),
     );
@@ -107,24 +115,22 @@ describe("FlareMo calendar API", () => {
       tasks: Array<{ due_at: string | null; title: string; status: string }>;
     }>(
       await fetchApp(
-        "http://flaremo.test/api/app/calendar?from=2026-09-01&to=2026-09-30",
+        `http://flaremo.test/api/app/calendar?from=${window.from}&to=${window.to}`,
       ),
     );
 
     expect(view.notes.some((note) => note.count >= 1)).toBe(true);
-    expect(
-      view.notes.every(
-        (note) => note.date >= "2026-09-01" && note.date <= "2026-09-30",
-      ),
-    ).toBe(true);
+    expect(view.notes.every((note) => withinWindow(note.date, window))).toBe(
+      true,
+    );
     expect(
       view.tasks.find((task) => task.title === "9 月 12 日要开周会"),
-    ).toMatchObject({ due_at: "2026-09-12" });
+    ).toMatchObject({ due_at: dayA });
 
     // The unchecked task list is counted exactly once for its day. The memo
     // above predates stamping, so this proves the content scan fallback too.
     const todayDate = new Date().toISOString().slice(0, 10);
-    if (todayDate >= "2026-09-01" && todayDate <= "2026-09-30") {
+    if (withinWindow(todayDate, window)) {
       expect(view.note_tasks).toEqual([{ date: todayDate, count: 1 }]);
     }
 
@@ -136,13 +142,13 @@ describe("FlareMo calendar API", () => {
       notes: Array<{ date: string; count: number }>;
     }>(
       await fetchApp(
-        `http://flaremo.test/api/app/calendar?from=2026-09-01&to=2026-09-30&tz=${machineTz}`,
+        `http://flaremo.test/api/app/calendar?from=${window.from}&to=${window.to}&tz=${machineTz}`,
       ),
     );
     const localToday = new Date(Date.now() - machineTz * 60_000)
       .toISOString()
       .slice(0, 10);
-    if (localDateWithinSeptember(localToday)) {
+    if (withinWindow(localToday, window)) {
       const localNote = mzView.notes.find((note) => note.date === localToday);
       expect(localNote?.count).toBeGreaterThan(0);
     }
@@ -150,7 +156,7 @@ describe("FlareMo calendar API", () => {
     // A task whose due date falls outside the window stays out.
     const narrow = await json<{ tasks: Array<{ title: string }> }>(
       await fetchApp(
-        "http://flaremo.test/api/app/calendar?from=2026-09-12&to=2026-09-12",
+        `http://flaremo.test/api/app/calendar?from=${dayA}&to=${dayA}`,
       ),
     );
     expect(narrow.tasks.map((task) => task.title)).toEqual([
@@ -179,7 +185,7 @@ describe("FlareMo calendar API", () => {
       tasks: Array<{ title: string; status: string }>;
     }>(
       await fetchApp(
-        "http://flaremo.test/api/app/calendar?from=2026-09-01&to=2026-09-30",
+        `http://flaremo.test/api/app/calendar?from=${window.from}&to=${window.to}`,
       ),
     );
     expect(
@@ -223,6 +229,13 @@ describe("FlareMo calendar API", () => {
       { authenticated: false },
     );
     expect(unauthenticated.status).toBe(401);
+  });
+
+  it("rejects an hourly range longer than a month", async () => {
+    const res = await fetchApp(
+      "http://flaremo.test/api/app/stats/hourly?from=2020-01-01&to=2026-01-01",
+    );
+    expect(res.status).toBe(400);
   });
 
   it("rejects invalid ranges and unauthenticated access", async () => {
@@ -318,6 +331,14 @@ function extractCookieHeader(response: Response) {
   return cookies.join("; ");
 }
 
-function localDateWithinSeptember(key: string) {
-  return key >= "2026-09-01" && key <= "2026-09-30";
+type DateWindow = { from: string; to: string };
+
+function shiftUtcDay(base: Date, deltaDays: number): string {
+  return new Date(base.getTime() + deltaDays * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+function withinWindow(key: string, window: DateWindow): boolean {
+  return key >= window.from && key <= window.to;
 }

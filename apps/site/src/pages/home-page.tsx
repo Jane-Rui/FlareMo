@@ -1,15 +1,17 @@
-import { useLocation } from "@tanstack/react-router";
+import { useLoaderData, useLocation } from "@tanstack/react-router";
 import {
   Bot,
   Database,
-  Layers,
+  Download,
+  FileText,
   ShieldCheck,
   Users,
   WifiOff,
 } from "lucide-react";
 import { CardGallerySection } from "@/components/card-gallery-section";
 import { InteractiveShowcase } from "@/components/interactive-showcase";
-import { getHomeContent } from "@/content/copy";
+import type { HomeContent } from "@/content/copy";
+import type { ShowcaseContent } from "@/content/showcase-i18n";
 import { getLocaleFromPath } from "@/lib/seo";
 import { BentoFeatures } from "./home/bento-features-section";
 import { ComparisonSection } from "./home/comparison-section";
@@ -17,46 +19,70 @@ import { CtaSection } from "./home/cta-section";
 import { EcosystemSection } from "./home/ecosystem-section";
 import { FaqSection } from "./home/faq-section";
 import { Hero } from "./home/hero-section";
+import { ScreenshotsSection } from "./home/screenshots-section";
 
-const FEATURE_ICONS = [ShieldCheck, Database, WifiOff, Bot, Users, Layers];
+const FEATURE_ICONS = [
+  ShieldCheck,
+  Database,
+  WifiOff,
+  Bot,
+  Users,
+  Download,
+  FileText,
+];
 
 export function HomePage() {
   const { pathname } = useLocation();
   const locale = getLocaleFromPath(pathname);
-  const home = getHomeContent(locale);
+  const { home, showcase } = useLoaderData({
+    strict: false,
+    select: (data) =>
+      data as {
+        home: HomeContent;
+        showcase: ShowcaseContent;
+      },
+  });
 
   return (
-    <main className="space-y-24 sm:space-y-32 pb-24 overflow-x-hidden">
+    <div className="tone-stack gap-24 sm:gap-32 bg-tone-bg pb-24 text-tone-ink overflow-x-hidden">
       <Hero home={home} locale={locale} />
-      <InteractiveShowcase locale={locale} />
+      <InteractiveShowcase showcase={showcase} />
       <BentoFeatures
-        badge={home.featuresBadge}
         heading={home.featuresHeading}
         icons={FEATURE_ICONS}
         items={home.features}
-        subtitle={home.featuresSubtitle}
       />
-      <ComparisonSection
-        heading={home.comparisonHeading}
-        locale={locale}
-        rows={home.comparisonRows}
-        subtitle={home.comparisonSubtitle}
-      />
-      <EcosystemSection locale={locale} />
-      <CardGallerySection locale={locale} />
-      <FaqSection
-        badge={home.faqBadge}
-        heading={home.faqHeading}
-        items={home.faqItems}
-      />
+      <div className="content-auto-section">
+        <ScreenshotsSection
+          alt={home.screenshotsAlt}
+          heading={home.screenshotsHeading}
+          locale={locale}
+          subtitle={home.screenshotsSubtitle}
+        />
+      </div>
+      <div className="content-auto-section">
+        <ComparisonSection
+          heading={home.comparisonHeading}
+          locale={locale}
+          rows={home.comparisonRows}
+        />
+      </div>
+      <div className="content-auto-section">
+        <EcosystemSection locale={locale} />
+      </div>
+      <div className="content-auto-section">
+        <CardGallerySection locale={locale} />
+      </div>
+      <div className="content-auto-section">
+        <FaqSection heading={home.faqHeading} items={home.faqItems} />
+      </div>
       <CtaSection
-        badge={home.ctaBadge}
         buttonText={home.ctaButton}
         heading={home.ctaHeading}
         locale={locale}
         secondaryCta={home.secondaryCta}
         subtitle={home.ctaSubtitle}
       />
-    </main>
+    </div>
   );
 }
